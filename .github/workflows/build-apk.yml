@@ -1,0 +1,82 @@
+name: Build Browser APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      app_label:
+        description: 'Custom App Label Name'
+        required: true
+        default: 'Wagswy Browser'
+        type: string
+      package_name:
+        description: 'Custom Package Name (e.g. com.example.mybrowser)'
+        required: true
+        default: 'com.wagswy.custombrowser'
+        type: string
+      version_name:
+        description: 'App Version Name'
+        required: false
+        default: '1.0.0'
+        type: string
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Resolve build inputs
+        id: config
+        shell: bash
+        env:
+          INPUT_LABEL: ${{ inputs.app_label }}
+          INPUT_PKG: ${{ inputs.package_name }}
+          INPUT_VER: ${{ inputs.version_name }}
+        run: |
+          LABEL="${INPUT_LABEL:-Wagswy Browser}"
+          PKG="${INPUT_PKG:-com.wagswy.custombrowser}"
+          VER="${INPUT_VER:-1.0.0}"
+
+          if [[ ! "$PKG" =~ ^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$ ]]; then
+            echo "Invalid package name: $PKG (example: com.example.mybrowser)"
+            exit 1
+          fi
+
+          SAFE_NAME=$(echo "$LABEL" | tr -cs 'a-zA-Z0-9_-' '-' | sed 's/^-//;s/-$//')
+          echo "app_label=$LABEL" >> "$GITHUB_OUTPUT"
+          echo "package_name=$PKG" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VER" >> "$GITHUB_OUTPUT"
+          echo "apk_filename=${SAFE_NAME:-Browser}-${PKG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Build APK
+        run: |
+          gradle assembleDebug \
+            -PappLabel="${{ steps.config.outputs.app_label }}" \
+            -PappPackageName="${{ steps.config.outputs.package_name }}" \
+            -PappVersionName="${{ steps.config.outputs.version_name }}"
+
+      - name: Rename APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/${{ steps.config.outputs.apk_filename }}"
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ steps.config.outputs.apk_filename }}
+          path: dist/*.apk
