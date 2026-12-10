@@ -20,6 +20,11 @@ on:
         required: false
         default: '1.0.0'
         type: string
+      icon_url:
+        description: 'Optional direct image URL for custom app icon (overrides icon/ folder)'
+        required: false
+        default: ''
+        type: string
 
 jobs:
   build:
@@ -62,6 +67,28 @@ jobs:
           echo "package_name=$PKG" >> "$GITHUB_OUTPUT"
           echo "version_name=$VER" >> "$GITHUB_OUTPUT"
           echo "apk_filename=${SAFE_NAME:-Browser}-${PKG}.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Prepare App Icon
+        shell: bash
+        env:
+          ICON_URL: ${{ inputs.icon_url }}
+        run: |
+          SRC_ICON=""
+          if [ -n "$ICON_URL" ]; then
+            curl -fsSL "$ICON_URL" -o /tmp/custom_icon_raw
+            SRC_ICON="/tmp/custom_icon_raw"
+          elif [ -d "icon" ]; then
+            SRC_ICON=$(find icon -maxdepth 1 -type f \( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \) | head -n 1)
+          fi
+
+          if [ -n "$SRC_ICON" ]; then
+            echo "Using custom icon: $SRC_ICON"
+            python3 -m pip install --quiet pillow
+            python3 -c 'import sys; from PIL import Image, ImageOps; img = Image.open(sys.argv[1]).convert("RGBA"); ImageOps.fit(img, (512, 512), method=Image.Resampling.LANCZOS).save("app/src/main/res/drawable/ic_launcher.png", "PNG")' "$SRC_ICON"
+            rm -f app/src/main/res/drawable/ic_launcher.xml
+          else
+            echo "No custom icon uploaded in icon/ folder; using default vector icon."
+          fi
 
       - name: Build APK
         run: |
