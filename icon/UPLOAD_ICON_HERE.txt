@@ -1,0 +1,2 @@
+Upload any PNG, JPG, JPEG, or WEBP image into this `icon/` folder (any filename works).
+GitHub Actions will automatically center-crop, resize it to 512x512 PNG, and set it as your app icon when building the APK.
